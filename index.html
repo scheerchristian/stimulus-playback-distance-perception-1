@@ -234,6 +234,31 @@
             color: #555;
         }
 
+        .divider {
+            border: none;
+            border-top: 2px solid #e0e0e0;
+            margin: 35px 0 30px;
+        }
+
+        .section-heading {
+            text-align: center;
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 1.4rem;
+        }
+
+        .video-container {
+            margin-top: 15px;
+        }
+
+        .video-container video {
+            width: 100%;
+            border-radius: 10px;
+            background: #000;
+            display: block;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
+        }
+
         @media (max-width: 600px) {
             .container {
                 padding: 25px;
@@ -327,6 +352,19 @@
         </div>
 
         <audio id="audio-player" style="display: none;"></audio>
+
+        <hr class="divider">
+
+        <h2 class="section-heading">Video Playback</h2>
+
+        <div class="control-group">
+            <label for="video-select">Video:</label>
+            <select id="video-select"></select>
+        </div>
+
+        <div class="video-container">
+            <video id="video-player" controls></video>
+        </div>
     </div>
 
     <script>
@@ -394,7 +432,7 @@
 
         function loadAndPlayAudio() {
             const fileName = getFileName();
-            const filePath = `output/${fileName}`;
+            const filePath = `audio/${fileName}`;
             
             audioPlayer.src = filePath;
             audioPlayer.play().then(() => {
@@ -444,6 +482,91 @@
 
         // Initialize file info
         updateFileInfo();
+
+        const videoSelect = document.getElementById('video-select');
+        const videoPlayer = document.getElementById('video-player');
+
+        function safeDecode(name) {
+            try {
+                return decodeURIComponent(name);
+            } catch (error) {
+                return name;
+            }
+        }
+
+        function loadVideo() {
+            if (!videoSelect.value) return;
+            videoPlayer.src = `videos/${encodeURIComponent(videoSelect.value)}`;
+            videoPlayer.load();
+        }
+
+        videoSelect.addEventListener('change', loadVideo);
+
+        function renderVideoOptions(files) {
+            const names = files
+                .map((name) => safeDecode(name.split('/').pop()))
+                .filter((name) => /\.mp4$/i.test(name))
+                .sort((a, b) => a.localeCompare(b));
+
+            videoSelect.innerHTML = '';
+
+            if (names.length === 0) {
+                const option = document.createElement('option');
+                option.value = '';
+                option.textContent = 'No videos found';
+                videoSelect.appendChild(option);
+                return;
+            }
+
+            names.forEach((name) => {
+                const option = document.createElement('option');
+                option.value = name;
+                option.textContent = name.replace(/\.mp4$/i, '');
+                videoSelect.appendChild(option);
+            });
+
+            loadVideo();
+        }
+
+        async function tryDirectoryListing() {
+            try {
+                const response = await fetch('videos/');
+                if (!response.ok) return [];
+                const text = await response.text();
+                const files = [];
+                const hrefPattern = /href=["']([^"']+\.mp4)["']/gi;
+                let match;
+                while ((match = hrefPattern.exec(text)) !== null) {
+                    files.push(match[1]);
+                }
+                return files;
+            } catch (error) {
+                return [];
+            }
+        }
+
+        async function tryManifest() {
+            try {
+                const response = await fetch('videos/manifest.json', { cache: 'no-store' });
+                if (!response.ok) return [];
+                const data = await response.json();
+                const list = Array.isArray(data) ? data : (data.videos || []);
+                return list.map(String);
+            } catch (error) {
+                return [];
+            }
+        }
+
+        async function discoverVideos() {
+            const files = await tryDirectoryListing();
+            if (files.length > 0) {
+                renderVideoOptions(files);
+                return;
+            }
+            renderVideoOptions(await tryManifest());
+        }
+
+        discoverVideos();
     </script>
 </body>
 </html>
